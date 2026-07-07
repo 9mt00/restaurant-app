@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام إدارة تكاليف المطعم والهدر</title>
+<link rel="stylesheet" href="style.css">
+<!-- مكتبات خارجية: Chart.js للرسوم البيانية، SheetJS لتصدير Excel، jsPDF لتصدير PDF -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+
+<!-- ===== شريط علوي ===== -->
+<header class="topbar">
+  <button id="btnMenu" class="icon-btn only-mobile" title="القائمة">☰</button>
+  <div class="brand">
+    <img id="brandLogo" src="" alt="" class="brand-logo hidden">
+    <span id="brandName">نظام إدارة المطعم</span>
+  </div>
+  <div class="top-actions">
+    <button id="btnDark" class="icon-btn" title="الوضع الليلي">🌙</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- ===== الشريط الجانبي ===== -->
+  <nav id="sidebar" class="sidebar">
+    <ul>
+      <li data-page="dashboard" class="active">📊 لوحة التحكم</li>
+      <li data-page="materials">🧺 المواد الخام</li>
+      <li data-page="recipes">📖 الوصفات</li>
+      <li data-page="waste">🗑️ الهدر</li>
+      <li data-page="production">🏭 الإنتاج</li>
+      <li data-page="sales">💰 المبيعات</li>
+      <li data-page="inventory">📦 المخزون</li>
+      <li data-page="batches">⏳ الصلاحية والدفعات</li>
+      <li data-page="reports">📈 التقارير</li>
+      <li data-page="settings">⚙️ الإعدادات</li>
+    </ul>
+  </nav>
+  <div id="overlay" class="overlay"></div>
+
+  <!-- ===== محتوى الصفحات ===== -->
+  <main class="content">
+
+    <!-- ---------- لوحة التحكم ---------- -->
+    <section id="page-dashboard" class="page active">
+      <h1>لوحة التحكم</h1>
+      <div id="alertsBox" class="alerts-box"></div>
+      <div class="cards-grid" id="dashCards"></div>
+      <div class="charts-grid">
+        <div class="card chart-card">
+          <h3>أكثر المواد هدرًا (بالقيمة)</h3>
+          <canvas id="chartWaste"></canvas>
+        </div>
+        <div class="card chart-card">
+          <h3>الأرباح - آخر 14 يوم</h3>
+          <canvas id="chartProfit"></canvas>
+        </div>
+        <div class="card chart-card">
+          <h3>الأكثر ربحية / الأقل ربحية</h3>
+          <canvas id="chartProducts"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- المواد الخام ---------- -->
+    <section id="page-materials" class="page">
+      <div class="page-head">
+        <h1>المواد الخام</h1>
+        <button class="btn primary" onclick="openMaterialModal()">+ إضافة مادة</button>
+      </div>
+      <div class="toolbar">
+        <input type="text" id="searchMaterials" placeholder="🔍 بحث عن مادة...">
+        <button class="btn" onclick="exportTableExcel('tblMaterials','المواد_الخام')">تصدير Excel</button>
+        <button class="btn" onclick="exportMaterialsPDF()">تصدير PDF</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tblMaterials">
+          <thead><tr>
+            <th>المادة</th><th>المورد</th><th>الوحدة</th><th>الكمية الحالية</th>
+            <th>متوسط التكلفة</th><th>آخر سعر شراء</th><th>آخر شراء</th>
+            <th>حد أدنى</th><th>حد أقصى</th><th>الموقع</th><th>إجراءات</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- الوصفات ---------- -->
+    <section id="page-recipes" class="page">
+      <div class="page-head">
+        <h1>الوصفات (تكلفة المنتجات)</h1>
+        <button class="btn primary" onclick="openRecipeModal()">+ إضافة وصفة</button>
+      </div>
+      <div class="toolbar">
+        <input type="text" id="searchRecipes" placeholder="🔍 بحث عن منتج...">
+        <button class="btn" onclick="exportTableExcel('tblRecipes','الوصفات')">تصدير Excel</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tblRecipes">
+          <thead><tr>
+            <th>المنتج</th><th>سعر البيع</th><th>التكلفة</th><th>الربح</th><th>نسبة الربح</th><th>إجراءات</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- الهدر ---------- -->
+    <section id="page-waste" class="page">
+      <div class="page-head">
+        <h1>سجل الهدر</h1>
+        <button class="btn primary" onclick="openWasteModal()">+ تسجيل هدر</button>
+      </div>
+      <div class="toolbar">
+        <input type="date" id="wasteFrom"><input type="date" id="wasteTo">
+        <select id="wasteMaterialFilter"><option value="">كل المواد</option></select>
+        <button class="btn" onclick="renderWaste()">تصفية</button>
+        <button class="btn" onclick="exportTableExcel('tblWaste','سجل_الهدر')">تصدير Excel</button>
+        <button class="btn" onclick="exportWastePDF()">تصدير PDF</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tblWaste">
+          <thead><tr>
+            <th>المادة</th><th>الكمية</th><th>السبب</th><th>الموظف</th><th>التاريخ</th><th>الوقت</th><th>القيمة</th><th>إجراءات</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- الإنتاج ---------- -->
+    <section id="page-production" class="page">
+      <div class="page-head">
+        <h1>الإنتاج اليومي</h1>
+        <button class="btn primary" onclick="openProductionModal()">+ تسجيل إنتاج</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tblProduction">
+          <thead><tr><th>المنتج</th><th>الكمية المنتجة</th><th>التاريخ</th><th>الوقت</th><th>إجراءات</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- المبيعات ---------- -->
+    <section id="page-sales" class="page">
+      <div class="page-head">
+        <h1>المبيعات</h1>
+        <button class="btn primary" onclick="openSaleModal()">+ تسجيل بيع</button>
+      </div>
+      <div class="toolbar">
+        <input type="date" id="salesFrom"><input type="date" id="salesTo">
+        <button class="btn" onclick="renderSales()">تصفية</button>
+        <button class="btn" onclick="exportTableExcel('tblSales','المبيعات')">تصدير Excel</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tblSales">
+          <thead><tr>
+            <th>المنتج</th><th>الكمية</th><th>الإيراد</th><th>التكلفة</th><th>الربح</th><th>نسبة الربح</th><th>التاريخ</th><th>إجراءات</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- المخزون ---------- -->
+    <section id="page-inventory" class="page">
+      <h1>المخزون</h1>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="stock">الأرصدة الحالية</button>
+        <button class="tab-btn" data-tab="movements">سجل الحركات</button>
+        <button class="tab-btn" data-tab="count">الجرد</button>
+      </div>
+
+      <div id="tab-stock" class="tab-content active">
+        <div class="toolbar">
+          <button class="btn" onclick="exportTableExcel('tblStock','أرصدة_المخزون')">تصدير Excel</button>
+        </div>
+        <div class="table-wrap">
+          <table id="tblStock">
+            <thead><tr><th>المادة</th><th>الكمية الحالية</th><th>متوسط التكلفة</th><th>قيمة المخزون</th><th>الحد الأدنى</th><th>الحالة</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-movements" class="tab-content">
+        <div class="toolbar">
+          <select id="movTypeFilter">
+            <option value="">كل الحركات</option>
+            <option value="purchase">شراء</option>
+            <option value="production">إنتاج</option>
+            <option value="waste">هدر</option>
+            <option value="count">جرد</option>
+          </select>
+          <button class="btn" onclick="renderMovements()">تصفية</button>
+          <button class="btn" onclick="exportTableExcel('tblMovements','حركة_المخزون')">تصدير Excel</button>
+        </div>
+        <div class="table-wrap">
+          <table id="tblMovements">
+            <thead><tr><th>النوع</th><th>المادة</th><th>قبل</th><th>بعد</th><th>المستخدم</th><th>التاريخ والوقت</th><th>ملاحظات</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-count" class="tab-content">
+        <div class="page-head">
+          <p class="hint">أدخل الكمية الفعلية لكل مادة بعد الجرد، وسيتم حساب الفرق تلقائيًا.</p>
+          <button class="btn primary" onclick="startNewCount()">+ جرد جديد</button>
+        </div>
+        <div class="table-wrap">
+          <table id="tblCountForm">
+            <thead><tr><th>المادة</th><th>الكمية المسجلة</th><th>الكمية الفعلية</th><th>الفرق</th><th>قيمة الفرق</th><th>السبب</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button class="btn primary hidden" id="btnSaveCount" onclick="saveCount()">حفظ الجرد</button>
+        <h3>سجل عمليات الجرد السابقة</h3>
+        <div class="table-wrap">
+          <table id="tblCountHistory">
+            <thead><tr><th>التاريخ</th><th>عدد المواد</th><th>إجمالي فرق القيمة</th><th>إجراءات</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- الصلاحية والدفعات ---------- -->
+    <section id="page-batches" class="page">
+      <div class="page-head">
+        <h1>الصلاحية والدفعات (Batches)</h1>
+        <button class="btn primary" onclick="openBatchModal()">+ إضافة دفعة</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tblBatches">
+          <thead><tr><th>المادة</th><th>رقم التشغيلة</th><th>المورد</th><th>تاريخ الإنتاج</th><th>تاريخ الانتهاء</th><th>الكمية</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- التقارير ---------- -->
+    <section id="page-reports" class="page">
+      <h1>التقارير</h1>
+      <div class="toolbar">
+        <label>من: <input type="date" id="repFrom"></label>
+        <label>إلى: <input type="date" id="repTo"></label>
+        <select id="repMaterial"><option value="">كل المواد</option></select>
+        <select id="repProduct"><option value="">كل المنتجات</option></select>
+        <button class="btn primary" onclick="buildReport()">إنشاء التقرير</button>
+        <button class="btn" onclick="exportReportExcel()">تصدير Excel</button>
+        <button class="btn" onclick="exportReportPDF()">تصدير PDF</button>
+        <button class="btn" onclick="window.print()">طباعة</button>
+      </div>
+      <div id="reportOutput" class="card"></div>
+    </section>
+
+    <!-- ---------- الإعدادات ---------- -->
+    <section id="page-settings" class="page">
+      <h1>الإعدادات</h1>
+      <div class="card form-card">
+        <label>اسم المطعم
+          <input type="text" id="setRestName">
+        </label>
+        <label>شعار المطعم (سيظهر في التقارير)
+          <input type="file" id="setLogo" accept="image/*">
+        </label>
+        <label>اسم المستخدم الحالي (يُستخدم للتوقيع على العمليات)
+          <input type="text" id="setUser">
+        </label>
+        <label>عدد أيام التنبيه قبل انتهاء الصلاحية
+          <input type="number" id="setExpiryDays" min="1" value="7">
+        </label>
+        <div class="btn-row">
+          <button class="btn primary" onclick="saveSettings()">حفظ الإعدادات</button>
+          <button class="btn danger" onclick="resetAllData()">تصفير جميع البيانات</button>
+          <button class="btn" onclick="exportBackup()">تنزيل نسخة احتياطية (JSON)</button>
+          <label class="btn file-btn">استيراد نسخة احتياطية
+            <input type="file" id="importBackup" accept=".json" class="hidden">
+          </label>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ===== نافذة منبثقة عامة (Modal) ===== -->
+<div id="modalBack" class="modal-back hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="modalTitle"></h2>
+      <button class="icon-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
